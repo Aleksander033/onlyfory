@@ -456,12 +456,23 @@
     return 'Connecting';
   }
 
+  function botIsConnected(bot) {
+    if (!bot) return false;
+    if (typeof bot.isConnected === 'boolean') return bot.isConnected;
+    if (typeof bot.isConnected === 'function') return bot.isConnected();
+    return !!bot.connected;
+  }
+
+  function botTabId(bot) {
+    if (!bot) return null;
+    return bot.tabId || bot.clientId || null;
+  }
+
   function shareReadyBots() {
     var bots = botList();
     var ready = [];
     for (var i = 0; i < bots.length; i++) {
-      // Include bots that are connected and have a clientId
-      if (bots[i] && bots[i].clientId && bots[i].connected) ready.push(bots[i]);
+      if (bots[i] && botTabId(bots[i]) && botIsConnected(bots[i]) && bots[i].clientReady) ready.push(bots[i]);
     }
     return ready;
   }
@@ -720,7 +731,7 @@
     var bots = botList();
     for (var j = 0; j < bots.length; j++) {
       var bot = bots[j];
-      if (!bot || !bot._eonShareTargetKey || !bot.connected) continue;
+      if (!bot || !bot._eonShareTargetKey || !botIsConnected(bot)) continue;
       
       var target = byKey[bot._eonShareTargetKey];
       if (!target) {
@@ -1119,12 +1130,12 @@
 
     if (botDebugEnabled()) {
       botDebugLog('[BOT] Full bot properties:', {
-        connected: bot.connected,
+        connected: botIsConnected(bot),
         authCompleted: bot.authCompleted,
         clientReady: bot.clientReady,
         isDead: bot.isDead,
         isAlive: bot.isAlive,
-        clientId: bot.clientId,
+        clientId: botTabId(bot),
         hasEvents: !!bot.events,
         hasSendAuth: typeof bot.sendAuth === 'function',
         hasSendCaptcha: typeof bot.sendCaptcha === 'function',
@@ -1211,7 +1222,7 @@
         ['ready', 'Auth completed and client is ready', function() { 
           botDebugLog('[BOT] Ready event callback invoked, clearing auth timeout');
           if (authTimeoutHandle) clearTimeout(authTimeoutHandle);
-          isConnected = false;
+          if (bot.tabId && !bot.clientId) bot.clientId = bot.tabId;
           
           // AUTO-SPAWN: If auto-spawn is enabled, trigger spawn immediately
           if (byId('eon-bot-auto-spawn') && byId('eon-bot-auto-spawn').checked) {
@@ -1529,20 +1540,30 @@
     botConsoleLog(pass ? 'ok' : 'info', (pass ? 'IP pass enabled: skipping local IP diagnostics before connect' : 'IP pass disabled: normal connection diagnostics enabled'));
     botConsoleLog('info', 'Connecting ' + count + ' bot' + (count === 1 ? '' : 's') + ' to ' + shortServerUrl());
 
-    for (var i = 0; i < count; i++) {
-      h.botNickname = prefix + (before + i + 1);
+    var connectDelayMs = 450;
+    var added = [];
+
+    function connectOne(index) {
+      h.botNickname = prefix + (before + index + 1);
       try {
         h.addBot();
         botConsoleLog('ok', 'Add bot requested: ' + h.botNickname);
+        var bot = h.bots[h.bots.length - 1];
+        if (bot) {
+          added.push(bot);
+          observeBot(bot);
+          if (byId('eon-bot-auto-spawn').checked) spawnWhenReady(bot);
+        }
       } catch (err) {
         botConsoleLog('error', 'Add bot failed' + (err && err.message ? ': ' + err.message : ''));
       }
+      refresh();
     }
 
-    var added = h.bots.slice(before);
-    for (var k = 0; k < added.length; k++) observeBot(added[k]);
-    if (byId('eon-bot-auto-spawn').checked) {
-      for (var j = 0; j < added.length; j++) spawnWhenReady(added[j]);
+    for (var i = 0; i < count; i++) {
+      setTimeout(function(index) {
+        return function() { connectOne(index); };
+      }(i), i * connectDelayMs);
     }
 
     setMessage('Connecting ' + count + ' bot' + (count === 1 ? '' : 's') + ' to game WS');
@@ -2034,12 +2055,12 @@
           var botState = {
             name: botName(bots[i], i),
             status: status,
-            connected: bots[i].connected,
+            connected: botIsConnected(bots[i]),
             clientReady: bots[i].clientReady,
             authCompleted: bots[i].authCompleted,
             isDead: bots[i].isDead,
             isAlive: bots[i].isAlive,
-            clientId: bots[i].clientId,
+            clientId: botTabId(bots[i]),
             elapsedSeconds: Math.round(elapsed),
             hasEvents: !!(bots[i].events && typeof bots[i].events.on === 'function'),
             hasSendAuth: typeof bots[i].sendAuth === 'function',

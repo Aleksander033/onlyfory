@@ -13101,11 +13101,10 @@
                                 o.push(s)
                             }
                             this.tabIds = o,
-                            this.ownedTabIds = [r].concat(o.filter(function(t) {
-                                return t !== r
-                            }));
+                            this.clientId = r,
+                            this.ownedTabIds = [r];
                             if (o.length > 1)
-                                this.logger.warn("Multiple tabs detected; continuing with owned bot tab ids for dual server.", this.ownedTabIds);
+                                this.logger.warn("Multiple tabs detected; bot will only control its own tab id.", r, o);
                             this.authCompleted = !0,
                             this.clientReady = !0,
                             this.sendPlayerInfo(),
